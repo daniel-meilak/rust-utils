@@ -2,6 +2,7 @@ use num_traits::{One, Signed, Unsigned, Zero};
 use std::cmp::{max, Ord};
 use std::fmt::{Display, Formatter, Result};
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
+use std::str::FromStr;
 
 #[derive(Debug, Eq, PartialEq, PartialOrd, Ord, Clone, Copy, Hash)]
 pub struct Point<T> {
@@ -10,7 +11,7 @@ pub struct Point<T> {
 }
 
 impl<T> Point<T> {
-    pub fn new(x: T, y: T) -> Self {
+    pub const fn new(x: T, y: T) -> Self {
         Point { x, y }
     }
 }
@@ -28,6 +29,24 @@ impl<T: Default> Default for Point<T> {
 impl<T: Display> Display for Point<T> {
     fn fmt(&self, f: &mut Formatter) -> Result {
         write!(f, "({}, {})", self.x, self.y)
+    }
+}
+
+//================================================================
+// Parsing
+//================================================================
+
+impl<T: FromStr> FromStr for Point<T>
+where
+    T::Err: Display,
+{
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, String> {
+        let (x, y) = s.split_once(',').ok_or("expected x,y")?;
+        let x = x.trim().parse::<T>().map_err(|e| e.to_string())?;
+        let y = y.trim().parse::<T>().map_err(|e| e.to_string())?;
+        Ok(Point::new(x, y))
     }
 }
 
