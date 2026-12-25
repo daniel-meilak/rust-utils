@@ -1,4 +1,6 @@
+use num_complex::Complex;
 use regex::Regex;
+use std::fmt::Display;
 use std::fs::read_to_string;
 use std::iter::Sum;
 use std::ops::{Add, Rem};
@@ -199,6 +201,17 @@ where
     T: Rem<Output = T> + Add<Output = T> + Copy,
 {
     ((lhs % rhs) + rhs) % rhs
+}
+
+pub fn to_complex<T>(s: &str) -> std::result::Result<Complex<T>, String>
+where
+    T: FromStr,
+    T::Err: Display,
+{
+    let (real, imag) = s.split_once(',').ok_or("expected x,y")?;
+    let real = real.trim().parse::<T>().map_err(|e| e.to_string())?;
+    let imag = imag.trim().parse::<T>().map_err(|e| e.to_string())?;
+    Ok(Complex::new(real, imag))
 }
 
 #[cfg(test)]
