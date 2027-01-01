@@ -62,6 +62,43 @@ impl<T: Add<Output = T>> Add for Point<T> {
     }
 }
 
+macro_rules! impl_add_signed {
+    ($($unsigned:ty => $signed:ty),* $(,)?) => {$(
+        impl Point<$unsigned> {
+            pub fn checked_add_signed(self, rhs: Point<$signed>) -> Option<Self> {
+                Some(Point::new(
+                    self.x.checked_add_signed(rhs.x)?,
+                    self.y.checked_add_signed(rhs.y)?,
+                ))
+            }
+
+            pub fn wrapping_add_signed(self, rhs: Point<$signed>) -> Self {
+                Point::new(
+                    self.x.wrapping_add_signed(rhs.x),
+                    self.y.wrapping_add_signed(rhs.y),
+                )
+            }
+        }
+
+        impl Add<Point<$signed>> for Point<$unsigned> {
+            type Output = Option<Self>;
+
+            fn add(self, rhs: Point<$signed>) -> Self::Output {
+                self.checked_add_signed(rhs)
+            }
+        }
+    )*};
+}
+
+impl_add_signed!(
+    u8 => i8,
+    u16 => i16,
+    u32 => i32,
+    u64 => i64,
+    u128 => i128,
+    usize => isize,
+);
+
 impl<T: Sub<Output = T>> Sub for Point<T> {
     type Output = Point<T>;
 
@@ -263,6 +300,22 @@ mod tests {
 
         p1 += p2;
         assert_eq!(p1, p3);
+    }
+
+    #[test]
+    fn point_add_signed() {
+        let point = Point::new(4u8, 7);
+        let offset = Point::new(-3i8, 2);
+
+        assert_eq!(point + offset, Some(Point::new(1, 9)));
+        assert_eq!(point.checked_add_signed(offset), Some(Point::new(1, 9)));
+        assert_eq!(point.wrapping_add_signed(offset), Point::new(1, 9));
+        assert_eq!(point + Point::new(-5i8, 0), None);
+        assert_eq!(point + Point::new(0i8, -8), None);
+        assert_eq!(point + Point::new(0i8, 127), Some(Point::new(4, 134)));
+        assert_eq!(Point::new(0u8, 255) + Point::new(0i8, 1), None);
+        assert_eq!(Point::new(0u8, 255).wrapping_add_signed(Point::new(-1i8, 1)), Point::new(255, 0));
+        assert_eq!(Point::new(128u8, 0).checked_add_signed(Point::new(i8::MIN, 0)), Some(Point::new(0, 0)));
     }
 
     #[test]
