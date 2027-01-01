@@ -4,7 +4,8 @@ use std::ops::{Index, IndexMut};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grid<T> {
-    columns: Vec<Vec<T>>,
+    values: Vec<T>,
+    width: usize,
     height: usize,
 }
 
@@ -17,19 +18,21 @@ impl<T> Grid<T> {
         }
 
         let height = rows.len();
-        let mut columns: Vec<Vec<T>> = (0..width).map(|_| Vec::with_capacity(height)).collect();
+        let len = width.checked_mul(height).ok_or("grid dimensions overflow")?;
+        let mut values = Vec::with_capacity(len);
+        let mut rows: Vec<_> = rows.into_iter().map(Vec::into_iter).collect();
 
-        for row in rows {
-            for (column, value) in columns.iter_mut().zip(row) {
-                column.push(value);
+        for _ in 0..width {
+            for row in &mut rows {
+                values.push(row.next().ok_or("grid rows must have equal lengths")?);
             }
         }
 
-        Ok(Self { columns, height })
+        Ok(Self { values, width, height })
     }
 
     pub fn width(&self) -> usize {
-        self.columns.len()
+        self.width
     }
 
     pub fn height(&self) -> usize {
@@ -37,26 +40,34 @@ impl<T> Grid<T> {
     }
 
     pub fn get(&self, point: Point<usize>) -> Option<&T> {
-        self.columns.get(point.x)?.get(point.y)
+        if point.x >= self.width || point.y >= self.height {
+            return None;
+        }
+
+        self.values.get(point.x * self.height + point.y)
     }
 
     pub fn get_mut(&mut self, point: Point<usize>) -> Option<&mut T> {
-        self.columns.get_mut(point.x)?.get_mut(point.y)
+        if point.x >= self.width || point.y >= self.height {
+            return None;
+        }
+
+        self.values.get_mut(point.x * self.height + point.y)
+    }
+
+    pub fn columns(&self) -> Vec<&[T]> {
+        (0..self.width).map(|x| &self[x]).collect()
     }
 }
 
 impl<T: Clone> Grid<T> {
     pub fn new(width: usize, height: usize, value: T) -> Self {
+        let len = width.checked_mul(height).expect("grid dimensions overflow");
         Self {
-            columns: vec![vec![value; height]; width],
+            values: vec![value; len],
+            width,
             height,
         }
-    }
-}
-
-impl<T> AsRef<[Vec<T>]> for Grid<T> {
-    fn as_ref(&self) -> &[Vec<T>] {
-        &self.columns
     }
 }
 
@@ -67,11 +78,11 @@ impl<T: Display> Display for Grid<T> {
                 writeln!(f)?;
             }
             write!(f, "[")?;
-            for (x, column) in self.columns.iter().enumerate() {
+            for x in 0..self.width {
                 if x > 0 {
                     write!(f, ",")?;
                 }
-                write!(f, "{}", column[y])?;
+                write!(f, "{}", self[x][y])?;
             }
             write!(f, "]")?;
         }
@@ -83,13 +94,15 @@ impl<T> Index<usize> for Grid<T> {
     type Output = [T];
 
     fn index(&self, index: usize) -> &Self::Output {
-        &self.columns[index]
+        let start = index * self.height;
+        &self.values[start..start + self.height]
     }
 }
 
 impl<T> IndexMut<usize> for Grid<T> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        &mut self.columns[index]
+        let start = index * self.height;
+        &mut self.values[start..start + self.height]
     }
 }
 
@@ -97,20 +110,19 @@ impl<T> Index<Point<usize>> for Grid<T> {
     type Output = T;
 
     fn index(&self, point: Point<usize>) -> &Self::Output {
-        &self.columns[point.x][point.y]
+        &self[point.x][point.y]
     }
 }
 
 impl<T> IndexMut<Point<usize>> for Grid<T> {
     fn index_mut(&mut self, point: Point<usize>) -> &mut Self::Output {
-        &mut self.columns[point.x][point.y]
+        &mut self[point.x][point.y]
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::utils::{sum_column, sum_row};
 
     #[test]
     fn grid_sizing() {
@@ -133,7 +145,7 @@ mod tests {
 
     #[test]
     fn checked_access() {
-        let point_in = Point::new(0,0);
+        let point_in = Point::new(0, 0);
         let point_out = Point::new(1, 1);
         let grid = Grid::new(1, 1, 0);
         assert_eq!(grid.get(point_in), Some(&0));
@@ -142,7 +154,7 @@ mod tests {
 
     #[test]
     fn grid_mutation() {
-        let p = Point::new(0,0);
+        let p = Point::new(0, 0);
         let mut grid = Grid::new(1, 1, 0);
         assert_eq!(grid[p], 0);
 
